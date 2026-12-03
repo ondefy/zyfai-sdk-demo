@@ -8,7 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { useAccount, useDisconnect, useWalletClient } from "wagmi";
+import { useAccount, useDisconnect } from "wagmi";
 import { useAppKit } from "@reown/appkit/react";
 import { ZyfaiSDK } from "@zyfai/sdk";
 import type {
@@ -72,8 +72,7 @@ const SdkContext = createContext<SdkContextValue | null>(null);
 const DEFAULT_CHAIN: SupportedChainId = 8453;
 
 export function SdkProvider({ children }: PropsWithChildren) {
-  const { address, chain, isConnected } = useAccount();
-  const { data: walletClient } = useWalletClient();
+  const { address, chain, isConnected, connector } = useAccount();
   const { disconnect } = useDisconnect();
   const { open } = useAppKit();
 
@@ -118,19 +117,20 @@ export function SdkProvider({ children }: PropsWithChildren) {
     }
   }, [address, isConnected, chain]);
 
-  // Connect wallet to SDK whenever walletClient changes, then resolve Safe
+  // Link EIP-1193 provider (Safe WC path) — not the wagmi WalletClient clone.
   useEffect(() => {
-    if (!sdk || !walletClient || !address) return;
+    if (!sdk || !address || !isConnected || !connector) return;
     let active = true;
-    setStatus("Linking wallet to Zyfai SDK…");
-    const rawChainId = walletClient.chain?.id ?? 0;
+    const rawChainId = chain?.id ?? selectedChain;
     const chainId: SupportedChainId = isSupportedChain(rawChainId)
       ? rawChainId
       : DEFAULT_CHAIN;
 
-    sdk
-      .connectAccount(walletClient, chainId)
-      .then(async () => {
+    void (async () => {
+      setStatus("Linking wallet to Zyfai SDK…");
+      try {
+        const provider = await connector.getProvider();
+        await sdk.connectAccount(provider, chainId);
         if (!active) return;
         setStatus("Wallet ready. You can now use Zyfai.");
         try {
@@ -141,15 +141,17 @@ export function SdkProvider({ children }: PropsWithChildren) {
         } catch {
           // No Safe assigned yet (expected before first deposit)
         }
-      })
-      .catch((err) => {
-        if (active)
+      } catch (err) {
+        if (active) {
           setStatus(`Failed to connect wallet: ${(err as Error).message}`);
-      });
+        }
+      }
+    })();
+
     return () => {
       active = false;
     };
-  }, [sdk, walletClient, address]);
+  }, [sdk, address, isConnected, connector, chain?.id, selectedChain]);
 
   // User details often already include smartWallet — keep walletInfo in sync
   useEffect(() => {

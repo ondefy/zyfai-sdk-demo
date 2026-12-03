@@ -104,6 +104,11 @@ export function NestedSafePanel() {
       <Callout>
         In Safe{"{Wallet}"}, open the parent Safe before you scan the code. The
         account that signs is the parent, not an owner EOA and not the child.
+        The step-by-step flow, starting from an undeployed child, is on{" "}
+        <a className="text-primary-light underline" href="/nested-safe">
+          /nested-safe
+        </a>
+        .
       </Callout>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
