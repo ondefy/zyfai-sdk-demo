@@ -8,7 +8,9 @@ export default defineConfig(() => {
   const cwd = process.cwd();
   const linkedSdk = path.resolve(cwd, "../zyfai-sdk");
   const linkedSdkEntry = path.join(linkedSdk, "dist/index.mjs");
-  const useLinkedSdk = fs.existsSync(linkedSdkEntry);
+  // Sibling dist overrides the installed package. Opt in only for local SDK work.
+  const useLinkedSdk =
+    process.env.LINK_ZYFAI_SDK === "1" && fs.existsSync(linkedSdkEntry);
 
   return {
     plugins: [tailwindcss(), react()],

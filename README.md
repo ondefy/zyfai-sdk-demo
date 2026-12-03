@@ -2,7 +2,7 @@
 
 This Vite application shows how to pair the Zyfai TypeScript SDK with [Reown AppKit](https://reown.com/) so you can connect an EOA wallet, fetch protocols, inspect positions, deploy a Safe, and create session keys directly from the browser.
 
-The demo depends on the published `@zyfai/sdk` package (currently 1.8.3).
+The demo depends on the published `@zyfai/sdk` package (currently 1.9.1).
 
 ## 1. Environment Variables
 
@@ -33,7 +33,7 @@ pnpm dev:sdk-demo:clean  # same, clears Vite pre-bundle cache first
 
 One-time or after clone: `pnpm dev:sdk-demo:link` (builds SDK + `pnpm link` into this app).
 
-Copy `.env.example` → `.env` with `VITE_ZYFAI_API_KEY` and WalletConnect project id. Nested Safe deploy uses execution API `POST /users/safe-deploy` typed-data; keep `RHINESTONE_API_KEY` in `zyfai-api/.env` only. For local nested flow you need [zyfai-api#947](https://github.com/ondefy/zyfai-api/pull/947) (or equivalent) on the API checkout. Execution API defaults to `http://localhost:3000`, data API to `http://localhost:3001`.
+Copy `.env.example` → `.env` with `VITE_ZYFAI_API_KEY` and WalletConnect project id. Nested Safe deploy uses execution API `POST /users/safe-deploy` typed-data; keep `RHINESTONE_API_KEY` in `zyfai-api/.env` only. For a local nested flow you need [zyfai-api#947](https://github.com/ondefy/zyfai-api/pull/947) (or equivalent) on the API checkout, and set `VITE_ZYFAI_EXECUTION_API_URL` and `VITE_ZYFAI_DATA_API_URL`. Omit both to call production.
 
 ### Demo only (APIs already running)
 
