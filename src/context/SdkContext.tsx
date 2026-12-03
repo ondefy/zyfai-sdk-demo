@@ -100,7 +100,14 @@ export function SdkProvider({ children }: PropsWithChildren) {
       console.warn("Set VITE_ZYFAI_API_KEY to use the SDK.");
       return null;
     }
-    return new ZyfaiSDK({ apiKey, referralSource: "openclaw" });
+    const executionApiUrl = import.meta.env.VITE_ZYFAI_EXECUTION_API_URL;
+    const dataApiUrl = import.meta.env.VITE_ZYFAI_DATA_API_URL;
+    return new ZyfaiSDK({
+      apiKey,
+      referralSource: "openclaw",
+      ...(executionApiUrl ? { executionApiUrl } : {}),
+      ...(dataApiUrl ? { dataApiUrl } : {}),
+    });
   }, []);
 
   // Sync chain when wallet changes network

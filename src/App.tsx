@@ -4,6 +4,7 @@ import { StatusBar } from "./components/StatusBar";
 import { ChainSelector } from "./components/ChainSelector";
 
 // ── Core (Smart wallet lookup → Deposit / Withdraw; onboarding via depositFunds) ──
+import { NestedSafePanel } from "./components/NestedSafePanel";
 import { SmartWalletPanel } from "./components/SmartWalletPanel";
 import { DepositWithdrawPanel } from "./components/DepositWithdrawPanel";
 
@@ -46,6 +47,9 @@ export default function App() {
 
         {/* <Vault /> */}
 
+
+        <SectionTitle>Nested Safe</SectionTitle>
+        <NestedSafePanel />
 
         {/* ── 1. Deposit / Withdraw (first deposit onboards Safe + session) ── */}
         <SectionTitle>Deposit & Withdraw</SectionTitle>
