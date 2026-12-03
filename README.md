@@ -2,14 +2,14 @@
 
 This Vite application shows how to pair the Zyfai TypeScript SDK with [Reown AppKit](https://reown.com/) so you can connect an EOA wallet, fetch protocols, inspect positions, deploy a Safe, and create session keys directly from the browser.
 
-The demo depends on the published `@zyfai/sdk` package (currently 1.8.3).
+The demo depends on the published `@zyfai/sdk` package (currently 1.9.1).
 
 ## 1. Environment Variables
 
-Copy `env.example` and provide your own keys:
+Copy `.env.example` and provide your own keys:
 
 ```bash
-cp env.example .env
+cp .env.example .env
 ```
 
 | Variable                        | Description                                |
@@ -22,10 +22,29 @@ cp env.example .env
 
 ## 2. Install & Run
 
+### Full local stack (recommended)
+
+From **zyfai-workspace** root (links local `@zyfai/sdk`, starts API, pool, defi-api, SDK watch, demo on :4004):
+
 ```bash
-pnpm install
-pnpm dev              # start Vite dev server on http://localhost:5173
+pnpm dev:sdk-demo        # one command
+pnpm dev:sdk-demo:clean  # same, clears Vite pre-bundle cache first
 ```
+
+One-time or after clone: `pnpm dev:sdk-demo:link` (builds SDK + `pnpm link` into this app).
+
+Copy `.env.example` → `.env` with `VITE_ZYFAI_API_KEY` and WalletConnect project id. Nested Safe deploy uses execution API `POST /users/safe-deploy` typed-data; keep `RHINESTONE_API_KEY` in `zyfai-api/.env` only. For a local nested flow you need [zyfai-api#947](https://github.com/ondefy/zyfai-api/pull/947) (or equivalent) on the API checkout, and set `VITE_ZYFAI_EXECUTION_API_URL` and `VITE_ZYFAI_DATA_API_URL`. Omit both to call production.
+
+### Demo only (APIs already running)
+
+```bash
+pnpm install --config.minimum-release-age=0
+pnpm dev --host localhost --port 4004
+```
+
+### Nested Safe walkthrough
+
+Open `/nested-safe` to prototype the monorepo Rhinestone intent path: connect a parent Safe via WalletConnect, deploy the child with EIP-712 intent signatures (not Pimlico `deploySafe`), register via the execution API, then `sendDeposit` from the parent.
 
 ## 3. What the UI Does
 

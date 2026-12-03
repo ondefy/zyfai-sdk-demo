@@ -55,6 +55,7 @@ createAppKit({
   adapters: [wagmiAdapter],
   projectId,
   networks: supportedNetworks,
+  defaultNetwork: base,
   metadata: {
     name: "Zyfai SDK + Reown Demo",
     description: "Minimal front-end that implements the Zyfai SDK methods",

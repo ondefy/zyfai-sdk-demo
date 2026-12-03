@@ -1,0 +1,26 @@
+packages:
+  - .
+
+# pnpm 11 reads this here, not .npmrc. 0 lets a just-published @zyfai/sdk install.
+minimumReleaseAge: 0
+
+overrides:
+  "@wagmi/core": "2.17.3"
+  "@walletconnect/universal-provider": "2.23.5"
+  "@walletconnect/sign-client": "2.23.5"
+  "@walletconnect/utils": "2.23.5"
+  "@walletconnect/types": "2.23.5"
+
+onlyBuiltDependencies:
+  - "@reown/appkit"
+  - bufferutil
+  - esbuild
+  - keccak
+  - utf-8-validate
+
+allowBuilds:
+  "@reown/appkit": true
+  bufferutil: true
+  esbuild: true
+  keccak: true
+  utf-8-validate: true
