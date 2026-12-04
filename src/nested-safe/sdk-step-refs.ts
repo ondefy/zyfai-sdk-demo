@@ -6,6 +6,8 @@ const SDK_FILE = "src/core/ZyfaiSDK.ts";
 const SDK_REPO = "https://github.com/ondefy/zyfai-sdk/blob/main";
 const DEMO_SDK_CTX =
   "https://github.com/ondefy/zyfai-sdk-demo/blob/main/src/context/SdkContext.tsx";
+const DEMO_ONBOARDING =
+  "https://github.com/ondefy/zyfai-sdk-demo/blob/main/src/nested-safe/useNestedSafeOnboarding.ts";
 
 export type NestedWalkthroughStepId =
   | "connect"
@@ -24,13 +26,20 @@ export type SdkStepRef = {
   /** Extra SDK entry (deploy helper, hydration, etc.) */
   sdkExtra?: { label: string; href: string };
   demoHref?: string;
+  /** When the walkthrough badges / account panel use SDK onboarding status for this step. */
+  onboardingStatusNote?: string;
   docsHref: string;
   docsLabel?: string;
 };
 
+export { DEMO_ONBOARDING };
+
 function sdkLine(line: number): string {
   return `${SDK_REPO}/${SDK_FILE}#L${line}`;
 }
+
+/** @zyfai/sdk nested walkthrough status (badges / account panel). */
+export const SDK_NESTED_ONBOARDING_STATUS = sdkLine(1729);
 
 const DOCS_NESTED = "https://docs.zyf.ai/docs/sdk/nested-safe-deposit";
 const DOCS_QUICKSTART = "https://docs.zyf.ai/docs/sdk/agent-quickstart";
@@ -46,6 +55,8 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
       sdkMethod: "connectAccount",
       sdkLines: sdkLine(1146),
       demoHref: `${DEMO_SDK_CTX}#L120`,
+      onboardingStatusNote:
+        "Steps 2–5 and the account state panel hydrate from getNestedSafeOnboardingStatus after connectAccount (SIWE) sets isSdkLinked.",
       docsHref: `${DOCS_NESTED}#choose-how-to-connect`,
       docsLabel: "Nested Safe: connect",
     },
@@ -61,6 +72,8 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
         label: "deploySafeAccount (intent signing)",
         href: `${SDK_REPO}/${SDK_FILE}#L1439`,
       },
+      onboardingStatusNote:
+        "Done/suggested badges: status.childDeployed and status.suggestedStep from getNestedSafeOnboardingStatus.",
       docsHref: DOCS_QUICKSTART,
       docsLabel: "SDK quickstart",
     },
@@ -76,6 +89,8 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
         label: "getUserDetails (session active)",
         href: sdkLine(5075),
       },
+      onboardingStatusNote:
+        "Done/suggested badges: status.sessionActive and status.suggestedStep from getNestedSafeOnboardingStatus.",
       docsHref: `${DOCS_NESTED}#multisig-parents-eg-2-of-4-where-the-second-signature-goes`,
       docsLabel: "Session key flow",
     },
@@ -88,9 +103,11 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
       sdkMethod: "sendDeposit",
       sdkLines: sdkLine(3152),
       sdkExtra: {
-        label: "getNestedSafeOnboardingStatus (state)",
-        href: sdkLine(1714),
+        label: "getNestedSafeOnboardingStatus",
+        href: SDK_NESTED_ONBOARDING_STATUS,
       },
+      onboardingStatusNote:
+        "Walkthrough gating uses status.hasPortfolioBalance and status.suggestedStep from getNestedSafeOnboardingStatus (not only this button).",
       docsHref: DOCS_NESTED,
       docsLabel: "Nested Safe deposits",
     },
@@ -106,6 +123,8 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
         label: "getPortfolio (balance gate)",
         href: sdkLine(5003),
       },
+      onboardingStatusNote:
+        "Account panel and badges: status.hasPortfolioBalance from getNestedSafeOnboardingStatus (SDK also calls getPortfolio inside that method).",
       docsHref: DOCS_NESTED,
       docsLabel: "Nested Safe (withdraw)",
     },

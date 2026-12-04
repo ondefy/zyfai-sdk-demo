@@ -118,6 +118,7 @@ function NestedSafeWalkthrough() {
     setIsBusy,
     ensureSdk,
     setWalletInfo,
+    isSdkLinked,
   } = useSdk();
 
   const {
@@ -130,7 +131,7 @@ function NestedSafeWalkthrough() {
     registered,
     hasWithdrawableBalance,
     suggestedStep: sdkSuggested,
-  } = useNestedSafeOnboarding(sdk, address, selectedChain);
+  } = useNestedSafeOnboarding(sdk, address, selectedChain, isSdkLinked);
 
   const [amount, setAmount] = useState("");
   const [asset, setAsset] = useState<DepositAsset>("USDC");
@@ -380,6 +381,15 @@ function NestedSafeWalkthrough() {
         . Status via{" "}
         <code className="text-xs">getNestedSafeOnboardingStatus</code>.
       </p>
+
+      {hydration === "awaiting-link" ? (
+        <Callout>
+          Wallet is connected in Reown, but Zyfai login (SIWE) is not finished
+          yet. Approve the sign-in request in the connected wallet (parent Safe
+          in Safe{"{Wallet}"}, not an owner EOA in the browser). Check the
+          status bar for link progress or errors.
+        </Callout>
+      ) : null}
 
       {hydration === "loading" ? (
         <Callout>

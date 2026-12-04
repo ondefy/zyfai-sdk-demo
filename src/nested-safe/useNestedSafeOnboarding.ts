@@ -6,7 +6,12 @@ import {
   type NestedOnboardingStatus,
 } from "./onboarding-state";
 
-export type OnboardingHydration = "idle" | "loading" | "ready" | "error";
+export type OnboardingHydration =
+  | "idle"
+  | "awaiting-link"
+  | "loading"
+  | "ready"
+  | "error";
 
 /**
  * Hydrates nested walkthrough state from public SDK methods.
@@ -16,6 +21,7 @@ export function useNestedSafeOnboarding(
   sdk: ZyfaiSDK | null,
   parentAddress: string | undefined,
   chainId: SupportedChainId,
+  isSdkLinked: boolean,
 ) {
   const [hydration, setHydration] = useState<OnboardingHydration>("idle");
   const [hydrationError, setHydrationError] = useState<string | null>(null);
@@ -30,19 +36,20 @@ export function useNestedSafeOnboarding(
       setHydrationError(null);
       return;
     }
+    if (!isSdkLinked) {
+      setOnboarding(null);
+      setHydration("awaiting-link");
+      setHydrationError(null);
+      return;
+    }
     setHydration("loading");
     setHydrationError(null);
     try {
-      const getStatus = (
-        sdk as ZyfaiSDK & {
-          getNestedSafeOnboardingStatus?: (
-            user: string,
-            chain: SupportedChainId,
-          ) => Promise<{ status: NestedOnboardingStatus }>;
-        }
-      ).getNestedSafeOnboardingStatus;
-      if (getStatus) {
-        const result = await getStatus(parentAddress, chainId);
+      if (typeof sdk.getNestedSafeOnboardingStatus === "function") {
+        const result = await sdk.getNestedSafeOnboardingStatus(
+          parentAddress,
+          chainId,
+        );
         setOnboarding(result.status);
         setHydration("ready");
         return;
@@ -101,7 +108,7 @@ export function useNestedSafeOnboarding(
       setHydrationError(message);
       setHydration("error");
     }
-  }, [sdk, parentAddress, chainId]);
+  }, [sdk, parentAddress, chainId, isSdkLinked]);
 
   useEffect(() => {
     void refresh();

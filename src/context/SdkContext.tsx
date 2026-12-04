@@ -8,6 +8,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
+import type { Address } from "viem";
 import { useAccount, useDisconnect } from "wagmi";
 import { useAppKit } from "@reown/appkit/react";
 import { ZyfaiSDK } from "@zyfai/sdk";
@@ -32,6 +33,8 @@ interface SdkContextValue {
   // Wagmi / wallet
   address: `0x${string}` | undefined;
   isConnected: boolean;
+  /** True after connectAccount + SIWE succeeded for the current wagmi session. */
+  isSdkLinked: boolean;
 
   // UI state
   status: string;
@@ -71,6 +74,12 @@ const SdkContext = createContext<SdkContextValue | null>(null);
 
 const DEFAULT_CHAIN: SupportedChainId = 8453;
 
+/** Serialize connectAccount across React StrictMode double mounts. */
+let connectAccountFlight: {
+  key: string;
+  promise: Promise<Address>;
+} | null = null;
+
 export function SdkProvider({ children }: PropsWithChildren) {
   const { address, chain, isConnected, connector } = useAccount();
   const { disconnect } = useDisconnect();
@@ -91,6 +100,7 @@ export function SdkProvider({ children }: PropsWithChildren) {
   );
   const [protocols, setProtocols] = useState<Protocol[]>([]);
   const [profileAsset, setProfileAsset] = useState<ProfileAsset>("USDC");
+  const [isSdkLinked, setIsSdkLinked] = useState(false);
 
   // SDK instance (stable across renders)
   const sdk = useMemo(() => {
@@ -127,12 +137,29 @@ export function SdkProvider({ children }: PropsWithChildren) {
       : DEFAULT_CHAIN;
 
     void (async () => {
-      setStatus("Linking wallet to Zyfai SDK…");
+      const linkKey = `${address}:${chainId}`;
+      setIsSdkLinked(false);
+      setStatus("Linking wallet to Zyfai SDK… (approve SIWE in the connected wallet)");
       try {
-        const provider = await connector.getProvider();
-        await sdk.connectAccount(provider, chainId);
-        if (!active) return;
-        setStatus("Wallet ready. You can now use Zyfai.");
+        let flight =
+          connectAccountFlight?.key === linkKey
+            ? connectAccountFlight.promise
+            : null;
+        if (!flight) {
+          const provider = await connector.getProvider();
+          flight = sdk.connectAccount(provider, chainId);
+          connectAccountFlight = { key: linkKey, promise: flight };
+          void flight.finally(() => {
+            if (connectAccountFlight?.promise === flight) {
+              connectAccountFlight = null;
+            }
+          });
+        }
+        await flight;
+        setIsSdkLinked(true);
+        if (active) {
+          setStatus("Wallet ready. You can now use Zyfai.");
+        }
         try {
           const res = await sdk.getSmartWalletAddress(address, chainId);
           if (active && res.address) {
@@ -142,6 +169,7 @@ export function SdkProvider({ children }: PropsWithChildren) {
           // No Safe assigned yet (expected before first deposit)
         }
       } catch (err) {
+        setIsSdkLinked(false);
         if (active) {
           setStatus(`Failed to connect wallet: ${(err as Error).message}`);
         }
@@ -209,6 +237,9 @@ export function SdkProvider({ children }: PropsWithChildren) {
   }, [sdk, profileAsset]);
 
   const disconnectWallet = () => {
+    void sdk?.disconnectAccount();
+    setIsSdkLinked(false);
+    connectAccountFlight = null;
     disconnect();
     setWalletInfo(null);
     setUserDetails(null);
@@ -223,6 +254,7 @@ export function SdkProvider({ children }: PropsWithChildren) {
     sdk,
     address,
     isConnected,
+    isSdkLinked,
     status,
     setStatus,
     isBusy,
