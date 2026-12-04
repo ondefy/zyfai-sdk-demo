@@ -1,11 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useAppKit } from "@reown/appkit/react";
-import type {
-  Address,
-  DepositResponse,
-  SmartWalletResponse,
-  WithdrawResponse,
+import {
+  getChainConfig,
+  getDefaultTokenAddress,
+  type Address,
+  type DepositResponse,
+  type SmartWalletResponse,
+  type SupportedChainId,
+  type WithdrawResponse,
 } from "@zyfai/sdk";
+import { decodeEventLog, formatUnits, getAddress, parseAbiItem, type Hex } from "viem";
 import { ChainSelector } from "../components/ChainSelector";
 import { Header } from "../components/Header";
 import { StatusBar } from "../components/StatusBar";
@@ -20,6 +24,16 @@ const ASSET_OPTIONS: { value: DepositAsset; label: string }[] = [
   { value: "WETH", label: "WETH (18 decimals)" },
   { value: "EURC", label: "EURC (6 decimals)" },
 ];
+
+const TRANSFER_EVENT = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+
+type WithdrawalReference = {
+  id: string;
+  parent: Address;
+  child: Address;
+  chainId: SupportedChainId;
+  asset: DepositAsset;
+};
 
 type StepId = "connect" | "deploy" | "register" | "deposit" | "withdraw";
 
@@ -43,7 +57,7 @@ function stepState(
     if (!registered) return "waiting";
     return deposited ? "done" : "current";
   }
-  if (!deposited) return "waiting";
+  if (!registered) return "waiting";
   return "current";
 }
 
@@ -88,6 +102,8 @@ function NestedSafeWalkthrough() {
   const [deposit, setDeposit] = useState<DepositResponse | null>(null);
 
   const [withdraw, setWithdraw] = useState<WithdrawResponse | null>(null);
+  const [pendingWithdrawal, setPendingWithdrawal] = useState<WithdrawalReference | null>(null);
+  const [settledAmount, setSettledAmount] = useState<string | null>(null);
 
   const readyToDeposit = deployed && registered;
   const deposited = Boolean(deposit?.success);
@@ -98,6 +114,8 @@ function NestedSafeWalkthrough() {
     setRegistered(false);
     setDeposit(null);
     setWithdraw(null);
+    setPendingWithdrawal(null);
+    setSettledAmount(null);
     setChild(null);
     setLookupError(null);
     if (!sdk || !address) return;
@@ -231,16 +249,65 @@ function NestedSafeWalkthrough() {
     }
   };
 
+  const verifyWithdrawal = async (reference: WithdrawalReference) => {
+    const { id, parent, child: source, chainId, asset: symbol } = reference;
+    setStatus("Withdrawal accepted. Waiting for liquidity settlement and return to parent Safe.");
+    const settled = await sdk!.waitForWithdrawComplete(id, chainId);
+    if (settled.status !== "completed") {
+      throw new Error(`Withdrawal not complete: ${settled.status}`);
+    }
+    const hashes = [...new Set([settled.syncTxHash, ...settled.asyncLegs.map((leg) => leg.claimTxHash)]
+      .filter((hash): hash is string => !!hash))];
+    if (!hashes.length) throw new Error("No settlement transaction hashes available to verify the parent payout.");
+    const { publicClient } = getChainConfig(chainId);
+    const token = getAddress(getDefaultTokenAddress(chainId, symbol));
+    let returned = 0n;
+    for (const hash of hashes) {
+      const receipt = await publicClient.waitForTransactionReceipt({ hash: hash as Hex });
+      if (receipt.status !== "success") throw new Error(`Settlement transaction reverted: ${hash}`);
+      for (const log of receipt.logs) {
+        if (getAddress(log.address) !== token) continue;
+        try {
+          const decoded = decodeEventLog({ abi: [TRANSFER_EVENT], data: log.data, topics: log.topics });
+          if (getAddress(decoded.args.from) === getAddress(source) &&
+              getAddress(decoded.args.to) === getAddress(parent)) {
+            returned += decoded.args.value;
+          }
+        } catch { /* unrelated event */ }
+      }
+    }
+    if (returned <= 0n) throw new Error("No child-to-parent token transfer verified in settlement receipts.");
+    const formatted = formatUnits(returned, symbol === "WETH" ? 18 : 6);
+    setSettledAmount(`${formatted} ${symbol}`);
+    setPendingWithdrawal(null);
+    setStatus(`Withdrawal completed: ${formatted} ${symbol} verified back in parent Safe ${truncate(parent, 8)}.`);
+  };
+
+  const resumeWithdrawal = async () => {
+    if (!pendingWithdrawal || !ensureSdk() || !address ||
+        getAddress(address) !== getAddress(pendingWithdrawal.parent) ||
+        selectedChain !== pendingWithdrawal.chainId) return;
+    try {
+      setIsBusy(true);
+      await verifyWithdrawal(pendingWithdrawal);
+    } catch (error) {
+      setStatus(`Withdrawal submitted; settlement not yet verified: ${(error as Error).message}`);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const withdrawFromSession = async () => {
-    if (!ensureSdk() || !address || !deposited) return;
+    if (!ensureSdk() || !address || !child?.address || !readyToDeposit || pendingWithdrawal || (withdraw?.success && !withdraw.lifecycle)) return;
     if (!amount || amount === "0") {
       setStatus("Enter a withdraw amount in least units.");
       return;
     }
     try {
       setIsBusy(true);
+      setSettledAmount(null);
       setStatus(
-        `Withdrawing ${amount} ${asset} via the session key on ${formatChainName(selectedChain)}.`,
+        `Withdrawing ${amount} ${asset} (least units) via the session key on ${formatChainName(selectedChain)} to the parent Safe.`,
       );
       const result = await sdk!.withdrawFunds(
         address,
@@ -249,11 +316,24 @@ function NestedSafeWalkthrough() {
         asset,
       );
       setWithdraw(result);
-      setStatus(
-        result.success
-          ? `Withdrawal sent${result.txHash ? ` · tx ${truncate(result.txHash, 8)}` : ""}. ${result.message}`
-          : `Withdrawal reported a failure. ${result.message}`,
-      );
+      if (!result.success) throw new Error(result.message);
+      if (!result.lifecycle?.id) {
+        setStatus("Withdrawal accepted, but no lifecycle ID was returned. Verify in the treasury before retrying.");
+        return;
+      }
+      const reference: WithdrawalReference = {
+        id: result.lifecycle.id,
+        parent: address,
+        child: child.address,
+        chainId: selectedChain,
+        asset,
+      };
+      setPendingWithdrawal(reference);
+      try {
+        await verifyWithdrawal(reference);
+      } catch (error) {
+        setStatus(`Withdrawal submitted; settlement not yet verified: ${(error as Error).message}`);
+      }
     } catch (error) {
       setStatus(`Withdrawal failed: ${(error as Error).message}`);
     } finally {
@@ -401,14 +481,22 @@ function NestedSafeWalkthrough() {
           <p>
             Calls <code className="text-xs">withdrawFunds</code> for the same
             amount and asset. The session key submits this. The parent Safe
-            does not sign it. Funds return toward the child Safe.
+            does not sign it. Net funds return from the child to the parent Safe.
+            Existing positions can be withdrawn without a new deposit.
           </p>
           <Btn
-            disabled={!deposited || isBusy}
+            disabled={!readyToDeposit || !child?.address || isBusy || !!pendingWithdrawal || !!(withdraw?.success && !withdraw.lifecycle)}
             onClick={() => void withdrawFromSession()}
           >
             withdrawFunds
           </Btn>
+          {pendingWithdrawal ? (
+            <div className="flex flex-col gap-2">
+              <p>Withdrawal {pendingWithdrawal.id} · awaiting verified settlement</p>
+              <Btn disabled={isBusy} onClick={() => void resumeWithdrawal()}>Check settlement (no new withdrawal)</Btn>
+            </div>
+          ) : null}
+          {settledAmount ? <Callout>Verified payout to {address}: {settledAmount}</Callout> : null}
           {withdraw ? (
             <Callout>
               {withdraw.type} · {withdraw.amount} · {withdraw.message}
