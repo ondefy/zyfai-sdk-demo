@@ -1,16 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppKit } from "@reown/appkit/react";
-import type {
-  Address,
-  DepositResponse,
-  SmartWalletResponse,
-  WithdrawResponse,
-} from "@zyfai/sdk";
+import type { Address, DepositResponse, WithdrawResponse } from "@zyfai/sdk";
 import { ChainSelector } from "../components/ChainSelector";
 import { Header } from "../components/Header";
+import { SdkStepRefWidget } from "../components/SdkStepRefWidget";
 import { StatusBar } from "../components/StatusBar";
 import { Badge, Btn, Callout, Panel, Select } from "../components/ui";
 import { SdkProvider, useSdk } from "../context/SdkContext";
+import {
+  NESTED_SAFE_FLOW_SUMMARY,
+  NESTED_SAFE_STEP_REFS,
+  type NestedWalkthroughStepId,
+} from "../nested-safe/sdk-step-refs";
+import type { NestedOnboardingStep } from "../nested-safe/onboarding-state";
+import { useNestedSafeOnboarding } from "../nested-safe/useNestedSafeOnboarding";
 import { formatChainName, truncate } from "../utils/formatters";
 
 type DepositAsset = "USDC" | "WETH" | "EURC";
@@ -21,30 +24,69 @@ const ASSET_OPTIONS: { value: DepositAsset; label: string }[] = [
   { value: "EURC", label: "EURC (6 decimals)" },
 ];
 
-type StepId = "connect" | "deploy" | "register" | "deposit" | "withdraw";
+const STEP_ORDER: NestedWalkthroughStepId[] = [
+  "connect",
+  "deploy",
+  "register",
+  "deposit",
+  "withdraw",
+];
 
-function stepState(
-  id: StepId,
+function sdkStepToWalkthrough(
+  step: NestedOnboardingStep | null,
+): NestedWalkthroughStepId {
+  if (!step || step === "ready") return "withdraw";
+  return step;
+}
+
+function stepProgress(
+  id: NestedWalkthroughStepId,
   connected: boolean,
   deployed: boolean,
   registered: boolean,
-  deposited: boolean,
-): "done" | "current" | "waiting" {
-  if (id === "connect") return connected ? "done" : "current";
+  funded: boolean,
+  depositSessionDone: boolean,
+): "done" | "next" | "open" {
+  if (id === "connect") return connected ? "done" : "next";
   if (id === "deploy") {
-    if (!connected) return "waiting";
-    return deployed ? "done" : "current";
+    if (!connected) return "open";
+    return deployed ? "done" : "next";
   }
   if (id === "register") {
-    if (!deployed) return "waiting";
-    return registered ? "done" : "current";
+    if (!deployed) return "open";
+    return registered ? "done" : "next";
   }
   if (id === "deposit") {
-    if (!registered) return "waiting";
-    return deposited ? "done" : "current";
+    if (!registered) return "open";
+    return funded || depositSessionDone ? "done" : "next";
   }
-  if (!deposited) return "waiting";
-  return "current";
+  if (funded) return "done";
+  if (!registered) return "open";
+  return "next";
+}
+
+function suggestedWalkthroughStep(
+  connected: boolean,
+  deployed: boolean,
+  registered: boolean,
+  funded: boolean,
+  depositSessionDone: boolean,
+  sdkSuggested: NestedOnboardingStep | null,
+): NestedWalkthroughStepId {
+  if (!connected) return "connect";
+  if (sdkSuggested) return sdkStepToWalkthrough(sdkSuggested);
+  for (const id of STEP_ORDER) {
+    const p = stepProgress(
+      id,
+      connected,
+      deployed,
+      registered,
+      funded,
+      depositSessionDone,
+    );
+    if (p !== "done") return id;
+  }
+  return "withdraw";
 }
 
 export function NestedSafePage() {
@@ -71,7 +113,6 @@ function NestedSafeWalkthrough() {
     sdk,
     address,
     isConnected,
-    isBusy,
     selectedChain,
     setStatus,
     setIsBusy,
@@ -79,58 +120,85 @@ function NestedSafeWalkthrough() {
     setWalletInfo,
   } = useSdk();
 
-  const [child, setChild] = useState<SmartWalletResponse | null>(null);
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  const [deployed, setDeployed] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  const {
+    hydration,
+    hydrationError,
+    onboarding,
+    child,
+    refresh,
+    deployed,
+    registered,
+    hasWithdrawableBalance,
+    suggestedStep: sdkSuggested,
+  } = useNestedSafeOnboarding(sdk, address, selectedChain);
+
   const [amount, setAmount] = useState("");
   const [asset, setAsset] = useState<DepositAsset>("USDC");
   const [deposit, setDeposit] = useState<DepositResponse | null>(null);
-
   const [withdraw, setWithdraw] = useState<WithdrawResponse | null>(null);
+  const [runningStep, setRunningStep] =
+    useState<NestedWalkthroughStepId | null>(null);
 
-  const readyToDeposit = deployed && registered;
-  const deposited = Boolean(deposit?.success);
-  const registerDisabled = !deployed || isBusy || registered;
+  const depositSessionDone = Boolean(deposit?.success);
+  const funded = hasWithdrawableBalance;
+
+  const recommended = useMemo(
+    () =>
+      suggestedWalkthroughStep(
+        isConnected,
+        deployed,
+        registered,
+        funded,
+        depositSessionDone,
+        sdkSuggested,
+      ),
+    [
+      isConnected,
+      deployed,
+      registered,
+      funded,
+      depositSessionDone,
+      sdkSuggested,
+    ],
+  );
+
+  const [focusedStep, setFocusedStep] =
+    useState<NestedWalkthroughStepId>("connect");
 
   useEffect(() => {
-    setDeployed(false);
-    setRegistered(false);
-    setDeposit(null);
-    setWithdraw(null);
-    setChild(null);
-    setLookupError(null);
-    if (!sdk || !address) return;
-    let active = true;
-    (async () => {
-      try {
-        const wallet = await sdk.getSmartWalletAddress(address, selectedChain);
-        if (!active) return;
-        setChild(wallet);
-        if (wallet.isDeployed) {
-          setDeployed(true);
-        }
-        const details = await sdk.getUserDetails("USDC");
-        if (!active) return;
-        if (details.hasActiveSessionKey && wallet.isDeployed) {
-          setRegistered(true);
-        }
-      } catch (error) {
-        if (!active) return;
-        const message = (error as Error).message;
-        if (message === "NESTED_CHILD_UNREGISTERED") {
-          setLookupError(null);
-          return;
-        }
-        setLookupError(message);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [sdk, address, selectedChain]);
+    if (hydration !== "ready") return;
+    setFocusedStep(recommended);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChain, address, hydration]);
+
+  useEffect(() => {
+    if (child?.address) {
+      setWalletInfo(child);
+    }
+  }, [child, setWalletInfo]);
+
+  const busy = runningStep !== null;
+
+  const runAction = async (
+    step: NestedWalkthroughStepId,
+    fn: () => Promise<void>,
+  ) => {
+    setRunningStep(step);
+    setIsBusy(true);
+    try {
+      await fn();
+    } finally {
+      setRunningStep(null);
+      setIsBusy(false);
+    }
+  };
+
+  const runFocused = (id: NestedWalkthroughStepId) => {
+    if (focusedStep !== id) setFocusedStep(id);
+  };
 
   const connectParent = () => {
+    runFocused("connect");
     setStatus(
       "WalletConnect is open. In Safe{Wallet}, open the parent Safe before you approve the connection.",
     );
@@ -138,75 +206,87 @@ function NestedSafeWalkthrough() {
   };
 
   const deployChild = async () => {
+    runFocused("deploy");
     if (!ensureSdk() || !address) {
       setStatus("Connect the parent Safe first.");
       return;
     }
-    try {
-      setIsBusy(true);
-      setDeposit(null);
-      setWithdraw(null);
-      setRegistered(false);
-      setStatus(
-        `Signing a Rhinestone intent to deploy the child on ${formatChainName(selectedChain)}. Confirm typed data in Safe{Wallet}.`,
-      );
+    const wasDeployed = deployed;
+    await runAction("deploy", async () => {
+      if (wasDeployed) {
+        setStatus("Child already deployed on this chain. Verifying with the API…");
+      } else {
+        setDeposit(null);
+        setWithdraw(null);
+        setStatus(
+          `Signing a Rhinestone intent to deploy the child on ${formatChainName(selectedChain)}. Confirm typed data in Safe{Wallet}.`,
+        );
+      }
       const result = await sdk!.deploySafe(address, selectedChain);
-      setLookupError(null);
-      const childAddr = result.safeAddress as Address;
-      const walletInfo = {
-        address: childAddr,
+      setWalletInfo({
+        address: result.safeAddress as Address,
         isDeployed: true,
         isOwner: true,
-      };
-      setChild(walletInfo);
-      setWalletInfo(walletInfo);
-      setDeployed(true);
+      });
+      await refresh();
       setStatus(
-        `Child deployed at ${truncate(result.safeAddress, 8)}. Register the session key next.`,
+        wasDeployed
+          ? `Child verified at ${truncate(result.safeAddress, 8)}.`
+          : `Child deployed at ${truncate(result.safeAddress, 8)}.`,
       );
-    } catch (error) {
-      setDeployed(false);
+    }).catch((error) => {
       setStatus(`Child deployment failed: ${(error as Error).message}`);
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const registerChild = async () => {
-    if (!ensureSdk() || !address || !deployed) return;
-    try {
-      setIsBusy(true);
-      setStatus(
-        "Confirm the Safe signature to sign in, then the session-key prompt. The button stays disabled until that finishes.",
-      );
-      await sdk!.createSessionKey(address, selectedChain);
-      const wallet = await sdk!.getSmartWalletAddress(address, selectedChain);
-      setChild(wallet);
-      setWalletInfo(wallet);
+    runFocused("register");
+    if (!ensureSdk() || !address) {
+      setStatus("Connect the parent Safe first.");
+      return;
+    }
+    await runAction("register", async () => {
+      if (registered) {
+        setStatus("Session already active. Re-running createSessionKey…");
+      } else {
+        setStatus("Signing in and registering the session key on the child.");
+      }
+      const session = await sdk!.createSessionKey(address, selectedChain);
+      await refresh();
+      if (session.alreadyActive) {
+        setStatus("Session key was already active.");
+        return;
+      }
+      await refresh();
       const details = await sdk!.getUserDetails("USDC");
       if (!details.hasActiveSessionKey) {
         throw new Error("Session key registration did not report as active.");
       }
-      setRegistered(true);
+      const wallet = await sdk!.getSmartWalletAddress(address, selectedChain);
       setStatus(
-        `Child ${truncate(wallet.address, 8)} is registered. Session active. You can deposit.`,
+        `Child ${truncate(wallet.address, 8)} registered. Session active.`,
       );
-    } catch (error) {
-      setRegistered(false);
+    }).catch((error) => {
       setStatus(`Registration failed: ${(error as Error).message}`);
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const depositFromParent = async () => {
-    if (!ensureSdk() || !address || !readyToDeposit) return;
+    runFocused("deposit");
+    if (!ensureSdk() || !address) {
+      setStatus("Connect the parent Safe first.");
+      return;
+    }
     if (!amount || amount === "0") {
       setStatus("Enter a deposit amount in least units.");
       return;
     }
-    try {
-      setIsBusy(true);
+    await runAction("deposit", async () => {
+      if (!registered) {
+        setStatus(
+          "Session not active yet. Attempting sendDeposit anyway.",
+        );
+      }
       setStatus(
         `Proposing ${asset} transfer from ${truncate(address, 8)} on ${formatChainName(selectedChain)}. Confirm it in Safe{Wallet}.`,
       );
@@ -219,26 +299,33 @@ function NestedSafeWalkthrough() {
           isOwner: true,
         });
       }
+      await refresh();
       setStatus(
         result.success
           ? `Deposit registered. Child ${truncate(result.smartWallet, 8)} · tx ${truncate(result.txHash, 8)}`
           : "Deposit reported a failure.",
       );
-    } catch (error) {
+    }).catch((error) => {
       setStatus(`Deposit failed: ${(error as Error).message}`);
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
 
   const withdrawFromSession = async () => {
-    if (!ensureSdk() || !address || !deposited) return;
+    runFocused("withdraw");
+    if (!ensureSdk() || !address) {
+      setStatus("Connect the parent Safe first.");
+      return;
+    }
     if (!amount || amount === "0") {
       setStatus("Enter a withdraw amount in least units.");
       return;
     }
-    try {
-      setIsBusy(true);
+    await runAction("withdraw", async () => {
+      if (!funded) {
+        setStatus(
+          "No portfolio balance detected yet. Attempting withdrawFunds anyway.",
+        );
+      }
       setStatus(
         `Withdrawing ${amount} ${asset} via the session key on ${formatChainName(selectedChain)}.`,
       );
@@ -249,116 +336,136 @@ function NestedSafeWalkthrough() {
         asset,
       );
       setWithdraw(result);
+      await refresh();
       setStatus(
         result.success
           ? `Withdrawal sent${result.txHash ? ` · tx ${truncate(result.txHash, 8)}` : ""}. ${result.message}`
           : `Withdrawal reported a failure. ${result.message}`,
       );
-    } catch (error) {
+    }).catch((error) => {
       setStatus(`Withdrawal failed: ${(error as Error).message}`);
-    } finally {
-      setIsBusy(false);
-    }
+    });
   };
-
-  const connectState = stepState(
-    "connect",
-    isConnected,
-    deployed,
-    registered,
-    deposited,
-  );
-  const deployState = stepState(
-    "deploy",
-    isConnected,
-    deployed,
-    registered,
-    deposited,
-  );
-  const registerState = stepState(
-    "register",
-    isConnected,
-    deployed,
-    registered,
-    deposited,
-  );
-  const depositState = stepState(
-    "deposit",
-    isConnected,
-    deployed,
-    registered,
-    deposited,
-  );
-  const withdrawState = stepState(
-    "withdraw",
-    isConnected,
-    deployed,
-    registered,
-    deposited,
-  );
 
   const displayChild = child?.address;
 
+  const stepUi = (id: NestedWalkthroughStepId) => {
+    const progress = stepProgress(
+      id,
+      isConnected,
+      deployed,
+      registered,
+      funded,
+      depositSessionDone,
+    );
+    return { progress, isFocused: focusedStep === id };
+  };
+
+  const actionEnabled = (id: NestedWalkthroughStepId) =>
+    focusedStep === id && !busy;
+
+  const isLoading = (id: NestedWalkthroughStepId) => runningStep === id;
+
   return (
-    <Panel
-      title="Nested Safe"
-      description="Connect the parent Safe, deploy its Rhinestone intent child (typed-data signatures), register the session key, deposit, then withdraw."
-    >
+    <Panel title="Nested Safe" description={NESTED_SAFE_FLOW_SUMMARY}>
+      <p className="mb-4 text-sm text-slate-400">
+        Click a step to focus it and run actions out of order. Suggested next:{" "}
+        <button
+          type="button"
+          className="text-primary-light underline"
+          onClick={() => setFocusedStep(recommended)}
+        >
+          {NESTED_SAFE_STEP_REFS[recommended].title}
+        </button>
+        . Status via{" "}
+        <code className="text-xs">getNestedSafeOnboardingStatus</code>.
+      </p>
+
+      {hydration === "loading" ? (
+        <Callout>
+          <span className="inline-flex items-center gap-2">
+            <span className="inline-block size-3 animate-spin rounded-full border-2 border-primary-light border-r-transparent" />
+            Reading child deploy, session, and portfolio from the SDK…
+          </span>
+        </Callout>
+      ) : null}
+
+      {hydration === "ready" && onboarding ? (
+        <AccountStateSummary onboarding={onboarding} parent={address} />
+      ) : null}
+
+      {hydrationError ? <Callout>{hydrationError}</Callout> : null}
+
       <ol className="flex flex-col gap-4">
-        <Step n={1} title="Connect the parent Safe" state={connectState}>
+        <WalkthroughStep
+          n={1}
+          {...stepUi("connect")}
+          stepRef={NESTED_SAFE_STEP_REFS.connect}
+          onFocus={() => setFocusedStep("connect")}
+        >
           <p>
             In Safe{"{Wallet}"}, open the parent Safe before you approve
-            WalletConnect. This route signs Rhinestone intents with typed data,
-            not raw user-operation hashes.
+            WalletConnect.
           </p>
-          <Btn disabled={isConnected || isBusy} onClick={connectParent}>
-            Connect parent Safe
+          <Btn
+            disabled={!actionEnabled("connect")}
+            onClick={connectParent}
+          >
+            {isConnected ? "Open WalletConnect again" : "Connect parent Safe"}
           </Btn>
-        </Step>
+        </WalkthroughStep>
 
-        <Step n={2} title="Deploy child (Rhinestone intent)" state={deployState}>
-          <p>
-            Calls <code className="text-xs">deploySafe</code>: the execution API
-            prepares a Rhinestone intent and returns EIP-712 typed data. Confirm
-            the prompt in Safe{"{Wallet}"}.
-          </p>
+        <WalkthroughStep
+          n={2}
+          {...stepUi("deploy")}
+          stepRef={NESTED_SAFE_STEP_REFS.deploy}
+          onFocus={() => setFocusedStep("deploy")}
+        >
           {displayChild ? (
             <p className="text-sm text-slate-400">
-              Predicted / registered child:{" "}
-              <code className="text-xs">{displayChild}</code>
+              Child: <code className="text-xs">{displayChild}</code>
+              {deployed ? " · deployed on chain" : " · registered, not deployed"}
             </p>
           ) : null}
-          {lookupError ? <Callout>{lookupError}</Callout> : null}
-          {isConnected && !child && !lookupError ? (
+          {isConnected && !child && hydration === "ready" ? (
             <p className="text-sm text-slate-400">
-              No child registered yet. Deploy will return the counterfactual
-              address from the execution API.
+              No child in the API yet. Deploy returns the counterfactual address.
             </p>
           ) : null}
           <Btn
-            disabled={!isConnected || isBusy || deployed}
+            disabled={!actionEnabled("deploy") || !address}
+            loading={isLoading("deploy")}
+            loadingLabel={deployed ? "Verifying child…" : "Deploying child…"}
             onClick={() => void deployChild()}
           >
-            Deploy child Safe
+            {deployed ? "Verify / redeploy child" : "Deploy child Safe"}
           </Btn>
-        </Step>
+        </WalkthroughStep>
 
-        <Step n={3} title="Register session key" state={registerState}>
-          <p>
-            Calls <code className="text-xs">createSessionKey</code>: enable
-            calldata via intent, then{" "}
-            <code className="text-xs">POST /session-keys/add</code> with{" "}
-            <code className="text-xs">chainId</code> only.
-          </p>
+        <WalkthroughStep
+          n={3}
+          {...stepUi("register")}
+          stepRef={NESTED_SAFE_STEP_REFS.register}
+          onFocus={() => setFocusedStep("register")}
+        >
           <Btn
-            disabled={registerDisabled}
+            disabled={!actionEnabled("register") || !address}
+            loading={isLoading("register")}
+            loadingLabel={
+              registered ? "Confirming session…" : "Registering session…"
+            }
             onClick={() => void registerChild()}
           >
-            Register session
+            {registered ? "Session active — re-register" : "Register session"}
           </Btn>
-        </Step>
+        </WalkthroughStep>
 
-        <Step n={4} title="Deposit from parent" state={depositState}>
+        <WalkthroughStep
+          n={4}
+          {...stepUi("deposit")}
+          stepRef={NESTED_SAFE_STEP_REFS.deposit}
+          onFocus={() => setFocusedStep("deposit")}
+        >
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-sm">
               Amount (least units)
@@ -367,6 +474,7 @@ function NestedSafeWalkthrough() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="100000"
+                disabled={busy}
               />
             </label>
             <label className="flex min-w-48 flex-col gap-1 text-sm">
@@ -374,6 +482,7 @@ function NestedSafeWalkthrough() {
               <Select
                 value={asset}
                 onChange={(e) => setAsset(e.target.value as DepositAsset)}
+                disabled={busy}
               >
                 {ASSET_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -384,7 +493,9 @@ function NestedSafeWalkthrough() {
             </label>
           </div>
           <Btn
-            disabled={!readyToDeposit || isBusy}
+            disabled={!actionEnabled("deposit") || !address}
+            loading={isLoading("deposit")}
+            loadingLabel="Waiting for parent Safe…"
             onClick={() => void depositFromParent()}
           >
             sendDeposit from parent
@@ -395,16 +506,18 @@ function NestedSafeWalkthrough() {
               {deposit.success ? "success" : "failed"}
             </Callout>
           ) : null}
-        </Step>
+        </WalkthroughStep>
 
-        <Step n={5} title="Withdraw via session key" state={withdrawState}>
-          <p>
-            Calls <code className="text-xs">withdrawFunds</code> for the same
-            amount and asset. The session key submits this. The parent Safe
-            does not sign it. Funds return toward the child Safe.
-          </p>
+        <WalkthroughStep
+          n={5}
+          {...stepUi("withdraw")}
+          stepRef={NESTED_SAFE_STEP_REFS.withdraw}
+          onFocus={() => setFocusedStep("withdraw")}
+        >
           <Btn
-            disabled={!deposited || isBusy}
+            disabled={!actionEnabled("withdraw") || !address}
+            loading={isLoading("withdraw")}
+            loadingLabel="Submitting via session key…"
             onClick={() => void withdrawFromSession()}
           >
             withdrawFunds
@@ -415,39 +528,108 @@ function NestedSafeWalkthrough() {
               {withdraw.txHash ? ` · tx ${truncate(withdraw.txHash, 8)}` : ""}
             </Callout>
           ) : null}
-        </Step>
+        </WalkthroughStep>
       </ol>
     </Panel>
   );
 }
 
-function Step({
+function AccountStateSummary({
+  onboarding,
+  parent,
+}: {
+  onboarding: import("../nested-safe/onboarding-state").NestedOnboardingStatus;
+  parent: string | undefined;
+}) {
+  const rows: { label: string; value: string }[] = [
+    { label: "Parent", value: parent ? truncate(parent, 10) : "—" },
+    {
+      label: "Nested owner",
+      value: onboarding.isNestedOwner ? "yes" : "no (connect parent Safe)",
+    },
+    {
+      label: "Child registered",
+      value: onboarding.childRegistered ? "yes" : "no",
+    },
+    {
+      label: "Child deployed",
+      value: onboarding.childDeployed ? "yes" : "no",
+    },
+    {
+      label: "Session active",
+      value: onboarding.sessionActive ? "yes" : "no",
+    },
+    {
+      label: "Portfolio balance",
+      value: onboarding.hasPortfolioBalance ? "yes" : "no",
+    },
+    { label: "SDK suggests", value: onboarding.suggestedStep },
+  ];
+  return (
+    <div className="mb-4 rounded-md border border-slate-600/60 bg-slate-950/50 p-3 text-xs text-slate-300">
+      <p className="mb-2 font-medium text-slate-200">Account state</p>
+      <dl className="grid gap-1 sm:grid-cols-2">
+        {rows.map((row) => (
+          <div key={row.label} className="flex gap-2">
+            <dt className="text-slate-500">{row.label}</dt>
+            <dd className="font-mono text-[11px]">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function WalkthroughStep({
   n,
-  title,
-  state,
+  progress,
+  isFocused,
+  stepRef,
+  onFocus,
   children,
 }: {
   n: number;
-  title: string;
-  state: "done" | "current" | "waiting";
+  progress: "done" | "next" | "open";
+  isFocused: boolean;
+  stepRef: (typeof NESTED_SAFE_STEP_REFS)[NestedWalkthroughStepId];
+  onFocus: () => void;
   children: ReactNode;
 }) {
-  const badgeColor: "green" | "purple" | "slate" =
-    state === "done" ? "green" : state === "current" ? "purple" : "slate";
+  const badge: { color: "green" | "purple" | "slate"; label: string } =
+    isFocused
+      ? { color: "purple", label: "focused" }
+      : progress === "done"
+        ? { color: "green", label: "done" }
+        : progress === "next"
+          ? { color: "purple", label: "suggested" }
+          : { color: "slate", label: "idle" };
+
+  const cardClass = isFocused
+    ? "border-primary-light/70 bg-slate-900/90 ring-1 ring-primary-light/30"
+    : progress === "next"
+      ? "border-primary-light/30 bg-slate-900/70"
+      : "border-slate-700 bg-slate-900/40";
+
   return (
     <li
-      className={`rounded-lg border p-4 ${
-        state === "current"
-          ? "border-primary-light/50 bg-slate-900/80"
-          : "border-slate-700 bg-slate-900/40"
-      }`}
+      className={`rounded-lg border p-4 transition-colors ${cardClass}`}
+      role="group"
+      aria-label={stepRef.title}
     >
-      <div className="mb-2 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onFocus}
+        className="mb-2 flex w-full flex-wrap items-center gap-2 rounded text-left hover:opacity-90"
+      >
         <span className="text-sm font-medium text-slate-500">{n}.</span>
-        <span className="font-medium">{title}</span>
-        <Badge color={badgeColor}>{state}</Badge>
+        <span className="font-medium text-white">{stepRef.title}</span>
+        <Badge color={badge.color}>{badge.label}</Badge>
+        <span className="text-xs text-slate-500">(click to focus)</span>
+      </button>
+      <SdkStepRefWidget stepRef={stepRef} />
+      <div className="mt-3 flex flex-col gap-3 text-sm text-slate-300">
+        {children}
       </div>
-      <div className="flex flex-col gap-3 text-sm text-slate-300">{children}</div>
     </li>
   );
 }
