@@ -12,7 +12,6 @@ const DEMO_ONBOARDING =
 export type NestedWalkthroughStepId =
   | "connect"
   | "deploy"
-  | "register"
   | "deposit"
   | "withdraw";
 
@@ -42,7 +41,6 @@ function sdkLine(line: number): string {
 export const SDK_NESTED_ONBOARDING_STATUS = sdkLine(1729);
 
 const DOCS_NESTED = "https://docs.zyf.ai/docs/sdk/nested-safe-deposit";
-const DOCS_QUICKSTART = "https://docs.zyf.ai/docs/sdk/agent-quickstart";
 
 export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> =
   {
@@ -56,7 +54,7 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
       sdkLines: sdkLine(1146),
       demoHref: `${DEMO_SDK_CTX}#L120`,
       onboardingStatusNote:
-        "Steps 2–5 and the account state panel hydrate from getNestedSafeOnboardingStatus after connectAccount (SIWE) sets isSdkLinked.",
+        "Steps 2–4 and the account state panel hydrate from getNestedSafeOnboardingStatus after connectAccount (SIWE) sets isSdkLinked.",
       docsHref: `${DOCS_NESTED}#choose-how-to-connect`,
       docsLabel: "Nested Safe: connect",
     },
@@ -64,35 +62,18 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
       id: "deploy",
       title: "Deploy child",
       summary:
-        "Nested owners use execution API safe-deploy with EIP-712 (typed-data), not a raw userOp personal_sign from Safe{Wallet}.",
+        "Nested owners use execution API safe-deploy with EIP-712 (typed-data), then register the session key in the same flow (no separate createSessionKey step).",
       demoCall: "sdk.deploySafe(parent, chainId)",
       sdkMethod: "deploySafe",
       sdkLines: sdkLine(1725),
       sdkExtra: {
-        label: "deploySafeAccount (intent signing)",
-        href: `${SDK_REPO}/${SDK_FILE}#L1439`,
+        label: "createSessionKey (nested deploy)",
+        href: sdkLine(1966),
       },
       onboardingStatusNote:
-        "Done/suggested badges: status.childDeployed and status.suggestedStep from getNestedSafeOnboardingStatus.",
-      docsHref: DOCS_QUICKSTART,
-      docsLabel: "SDK quickstart",
-    },
-    register: {
-      id: "register",
-      title: "Register session",
-      summary:
-        "Enables the agent session on the child (intent enable when needed), then POST session-keys/add with chainId only.",
-      demoCall: "sdk.createSessionKey(parent, chainId)",
-      sdkMethod: "createSessionKey",
-      sdkLines: sdkLine(1966),
-      sdkExtra: {
-        label: "getUserDetails (session active)",
-        href: sdkLine(5075),
-      },
-      onboardingStatusNote:
-        "Done/suggested badges: status.sessionActive and status.suggestedStep from getNestedSafeOnboardingStatus.",
-      docsHref: `${DOCS_NESTED}#multisig-parents-eg-2-of-4-where-the-second-signature-goes`,
-      docsLabel: "Session key flow",
+        "Done/suggested badges: status.childDeployed, status.sessionActive, and status.suggestedStep from getNestedSafeOnboardingStatus.",
+      docsHref: DOCS_NESTED,
+      docsLabel: "Nested Safe deposits",
     },
     deposit: {
       id: "deposit",
@@ -131,4 +112,4 @@ export const NESTED_SAFE_STEP_REFS: Record<NestedWalkthroughStepId, SdkStepRef> 
   };
 
 export const NESTED_SAFE_FLOW_SUMMARY =
-  "Partner path: connect the client Safe as userAddress, deploy the Rhinestone child with typed data, register the session key, fund from the parent, then withdraw via the agent session.";
+  "Partner path: connect the client Safe as userAddress, deploy the Rhinestone child (typed data plus session registration), fund from the parent, then withdraw via the agent session.";

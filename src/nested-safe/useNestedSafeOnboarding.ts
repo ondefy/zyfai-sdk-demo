@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SmartWalletResponse, SupportedChainId, ZyfaiSDK } from "@zyfai/sdk";
+import type {
+  NestedSafeOnboardingStatus as SdkNestedOnboardingStatus,
+  SmartWalletResponse,
+  SupportedChainId,
+  ZyfaiSDK,
+} from "@zyfai/sdk";
 import {
   buildOnboardingStatus,
   portfolioHasWithdrawableBalance,
   type NestedOnboardingStatus,
+  type NestedOnboardingStep,
 } from "./onboarding-state";
+
+function fromSdkOnboardingStatus(
+  status: SdkNestedOnboardingStatus,
+): NestedOnboardingStatus {
+  const suggestedStep =
+    status.suggestedStep === "register"
+      ? "deploy"
+      : (status.suggestedStep as NestedOnboardingStep);
+  return { ...status, suggestedStep };
+}
 
 export type OnboardingHydration =
   | "idle"
@@ -50,7 +66,7 @@ export function useNestedSafeOnboarding(
           parentAddress,
           chainId,
         );
-        setOnboarding(result.status);
+        setOnboarding(fromSdkOnboardingStatus(result.status));
         setHydration("ready");
         return;
       }

@@ -44,7 +44,7 @@ pnpm dev --host localhost --port 4004
 
 ### Nested Safe walkthrough
 
-Open `/nested-safe` to prototype the monorepo Rhinestone intent path: connect a parent Safe via WalletConnect, deploy the child with EIP-712 intent signatures (not Pimlico `deploySafe`), register via the execution API, then `sendDeposit` from the parent.
+Open `/nested-safe` to prototype the monorepo Rhinestone intent path: connect a parent Safe via WalletConnect, deploy the child with EIP-712 intent signatures (session registration included for nested owners), then `sendDeposit` from the parent.
 
 ## 3. What the UI Does
 
@@ -52,7 +52,7 @@ Open `/nested-safe` to prototype the monorepo Rhinestone intent path: connect a 
 - Prompts the user to connect a wallet via AppKit and binds it via `sdk.connectAccount(walletClient)`
 - Resolves deterministic Safe addresses (even if they are not deployed yet) via `getSmartWalletAddress`
 - Deploys Safes on demand through `deploySafe`
-- Creates + registers session keys through `createSessionKey` (sign + `/session-keys/add`)
+- Registers session keys during nested `deploySafe` (also available via `createSessionKey`)
 - **Deposits funds** into the Zyfai smart wallet via `depositFunds` (with preset token buttons for USDC/WETH per chain)
 - **Withdraws funds** from the Zyfai smart wallet via `withdrawFunds` (full or partial, with optional receiver)
 - Fetches data helpers:
