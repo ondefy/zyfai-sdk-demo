@@ -1,6 +1,6 @@
 import type { PortfolioDetailed, SmartWalletResponse } from "@zyfai/sdk";
 
-/** Mirrors @zyfai/sdk NestedSafeOnboardingStep until the published SDK includes #122. */
+/** Aligns with @zyfai/sdk NestedSafeOnboardingStep (four UI steps, no separate register). */
 export type NestedOnboardingStep =
   | "deploy"
   | "deposit"

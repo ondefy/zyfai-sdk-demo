@@ -2,7 +2,7 @@
 
 This Vite application shows how to pair the Zyfai TypeScript SDK with [Reown AppKit](https://reown.com/) so you can connect an EOA wallet, fetch protocols, inspect positions, deploy a Safe, and create session keys directly from the browser.
 
-The demo depends on the published `@zyfai/sdk` package (currently 1.9.1).
+The demo depends on the published `@zyfai/sdk` package (currently 1.10.1).
 
 ## 1. Environment Variables
 
