@@ -31,8 +31,8 @@ importers:
         specifier: 2.17.3
         version: 2.17.3(@tanstack/query-core@5.62.9)(@types/react@19.2.14)(react@18.3.1)(typescript@5.9.3)(use-sync-external-store@1.4.0(react@18.3.1))(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))
       '@zyfai/sdk':
-        specifier: 1.9.1
-        version: 1.9.1(debug@4.4.3(supports-color@7.2.0))(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))(ox@0.9.6(typescript@5.9.3)(zod@4.3.6))(supports-color@7.2.0)(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))
+        specifier: 1.10.0
+        version: 1.10.0(debug@4.4.3(supports-color@7.2.0))(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))(ox@0.9.6(typescript@5.9.3)(zod@4.3.6))(supports-color@7.2.0)(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))
       abitype:
         specifier: 1.1.0
         version: 1.1.0(typescript@5.9.3)(zod@4.3.6)
@@ -1203,8 +1203,8 @@ packages:
   '@walletconnect/window-metadata@1.0.1':
     resolution: {integrity: sha512-9koTqyGrM2cqFRW517BPY/iEtUDx2r1+Pwwu5m7sJ7ka79wi3EyqhqcICk/yDmv6jAS1rjKgTKXlEhanYjijcA==}
 
-  '@zyfai/sdk@1.9.1':
-    resolution: {integrity: sha512-oU9R3uD//MblcA44Ae+1teifI5/JGkzL8WcnrSuF9Jf63U4akMsQifbBIQvg1dvDN3epdDOTLsatappB1SuojQ==}
+  '@zyfai/sdk@1.10.0':
+    resolution: {integrity: sha512-omkQLZt3qK5Lpd2W9w+f6i6DDLP7PGm67sNURzloCBX6RJvQZValNmITbLjGNDA2XW5gUNaG8RDdI9esIDg7hQ==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       viem: ^2.0.0
@@ -4766,7 +4766,7 @@ snapshots:
       '@walletconnect/window-getters': 1.0.1
       tslib: 1.14.1
 
-  '@zyfai/sdk@1.9.1(debug@4.4.3(supports-color@7.2.0))(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))(ox@0.9.6(typescript@5.9.3)(zod@4.3.6))(supports-color@7.2.0)(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))':
+  '@zyfai/sdk@1.10.0(debug@4.4.3(supports-color@7.2.0))(ethers@6.17.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))(ox@0.9.6(typescript@5.9.3)(zod@4.3.6))(supports-color@7.2.0)(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))':
     dependencies:
       '@relayprotocol/relay-sdk': 8.3.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))
       '@rhinestone/module-sdk': 0.2.11(viem@2.40.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.3.6))
