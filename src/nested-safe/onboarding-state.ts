@@ -1,9 +1,8 @@
 import type { PortfolioDetailed, SmartWalletResponse } from "@zyfai/sdk";
 
-/** Mirrors @zyfai/sdk NestedSafeOnboardingStep until the published SDK includes #122. */
+/** Aligns with @zyfai/sdk NestedSafeOnboardingStep (four UI steps, no separate register). */
 export type NestedOnboardingStep =
   | "deploy"
-  | "register"
   | "deposit"
   | "withdraw"
   | "ready";
@@ -79,7 +78,7 @@ function deriveSuggestedStep(flags: {
 }): NestedOnboardingStep {
   if (!flags.isNestedOwner) return "deploy";
   if (!flags.childRegistered || !flags.childDeployed) return "deploy";
-  if (!flags.sessionActive) return "register";
+  if (!flags.sessionActive) return "deploy";
   if (!flags.hasPortfolioBalance) return "deposit";
   return "withdraw";
 }
